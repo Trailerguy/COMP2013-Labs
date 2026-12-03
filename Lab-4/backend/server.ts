@@ -53,6 +53,7 @@ server.post("/register", async (request, response) => {
     try {
         const hashedPassword = await bcrypt.hash(password, 10);
         const newUser = new User({username, password: hashedPassword});
+        await newUser.save();
         response.status(200).send({message: `User ${username} is created`});
     } catch (error) {
         if(error instanceof mongoose.mongo.MongoServerError && 
@@ -61,4 +62,30 @@ server.post("/register", async (request, response) => {
         }
         console.log(error);
     }
-})
+});
+
+//POST Login route to authenticate users by finding their username and comparing it
+//against their hash password they entered to log in
+server.post("/login", async (request, response) => {
+    const {username, password} = request.body;
+    try {
+        //checking for username on db
+        const loginUser = await User.findOne({username});
+        if(!loginUser) {
+            return response.status(400).send({message: "Incorrect username or password"});
+        }
+        //checking if password is matches password in db
+        const matchPassword = await bcrypt.compare(password, loginUser.password);
+        if(!matchPassword) {
+            return response.status(400).send({message: "Incorrect username or password"});
+        }
+        //User is authenticated, create unique jwt token confirming authenticity of user
+        const jwtToken = jwt.sign({id: loginUser._id, username},
+            JWT_SECRET, {expiresIn: "1h",}
+        );
+        return response.status(200).send({message: "User is Authenticated", token: jwtToken});
+    } catch (error) {
+        console.log(error);
+        response.status(500).send(error);
+    }
+});
